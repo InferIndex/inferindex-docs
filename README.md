@@ -216,7 +216,7 @@ _Example response as of 2026-09-15 — prices, providers and statuses change._
 `unavailable` (no usable price data). HTTP 200 for `ok`/`degraded`, 503 for `unavailable`. Useful as an
 uptime-monitor target if you depend on this API.
 
-Full route and parameter reference: [docs/api.md](docs/api.md).
+Full route and parameter reference: [docs/api.md](docs/api.md). Router (your own provider keys behind one OpenAI-compatible endpoint): [docs/router.md](docs/router.md).
 
 ## Use with AI assistants (MCP)
 
