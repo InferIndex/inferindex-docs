@@ -35,12 +35,14 @@ provide one.
 ## Check that it works
 
 After installing, the server should list its tools (the MCP `tools/list` method), including `search_models`, `cheapest`,
-`compare_providers`, `price_history` and `estimate_cost`. Try one of these prompts:
+`compare_providers`, `price_history`, `estimate_cost`, `provider_ranking`, `list_gpus`, `gpu_rentals` and
+`self_host_or_api` (nine tools in all, all read-only). Try one of these prompts:
 
 1. "Using InferIndex, which provider is currently the cheapest for DeepSeek V3.2?"
 2. "Compare every provider for `openai/gpt-oss-120b` that processes requests in the EU."
 3. "Estimate the monthly cost of 1,000 requests a day with 2,000 input and 500 output tokens on
    `deepseek/deepseek-v3.2`, and show the three cheapest offers."
+4. "Is it cheaper to self-host Qwen3.8 27B than to use the API?"
 
 Each tool result includes `api_url`, the equivalent call to the public API
 (`https://api.inferindex.dev`), which can be opened to check the answer.

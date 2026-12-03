@@ -4,6 +4,12 @@ Changes to the public data and documentation that API users should know about. D
 
 ## New routes
 
+### 2026-12-03 — MCP: provider ranking and GPU tools in the registry listing
+
+- The MCP server exposes nine read-only tools: `search_models`, `cheapest`, `compare_providers`, `price_history`, `estimate_cost`, `provider_ranking`, `list_gpus`, `gpu_rentals` and `self_host_or_api`.
+- `cheapest`, `compare_providers`, `gpu_rentals` and `self_host_or_api` answer in a compact form by default; pass `detail: "full"` for the complete answer.
+- Registry listing updated to version 1.0.4 (description now mentions GPU rental prices).
+
 ### 2026-10-06 — Self-host or API, and GPU rental prices
 
 - `GET /self-host` (and the MCP tool `self_host_or_api`): is it cheaper to rent GPUs and run an open-weights model yourself, or to use the cheapest API offer? An estimate, hardware rental only. How the answer is built: [docs/self-host.md](docs/self-host.md).
