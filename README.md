@@ -254,7 +254,7 @@ look up prices for you:
 - **Limits**: 120 requests per minute per IP on `/mcp`, at most 10 JSON-RPC messages per batch and 64 KB per
   request (otherwise `400` or `413` with JSON-RPC error `-32600`). Over the rate limit: `429` with JSON-RPC error
   `-32000`. Each tool call also counts toward the limit of the API route it uses (`/cheapest`, `/resellers`,
-  `/history`, `/self-host`, `/gpus`, `/gpu-rentals`).
+  `/history`, `/rankings`, `/index`, `/trending`, `/self-host`, `/gpus`, `/gpu-rentals`).
 
 | Tool | What it does |
 |---|---|
@@ -264,6 +264,11 @@ look up prices for you:
 | `price_history(model, days \| from + to \| at, granularity, provider, limit)` | Offer price history, plus the lab's official prices |
 | `estimate_cost(model, prompt_tokens, output_tokens, cached_ratio, requests_per_day)` | Estimated cost per request and per month, sorted |
 | `provider_ranking()` | Providers ranked by the median gap of their prices to the market price, with the number of models where each holds the cheapest offer |
+| `model_rankings(model, detail)` | Rank of a model in the public leaderboards we cite (never computed by us), with each source's scale and attribution |
+| `market_index(series, at)` | Weekly market index: median price per model family, change on the same models since the previous week |
+| `new_models(hours)` | Models that entered our tracking in the last hours (up to 72), newest first |
+| `model_retirements()` | Model retirements announced by each model's own lab, with the date and the replacement when named |
+| `trending_models()` | Models trending right now, refreshed every hour |
 | `list_gpus()` | GPU types tracked for rental prices, with the lowest price of each tier |
 | `gpu_rentals(gpu, tier, gpu_count, region, detail)` | Rental offers for one GPU, one block per tier |
 | `self_host_or_api(model, tokens_per_day, utilization, …)` | Self-host an open-weights model on rented GPUs, or use the cheapest API offer? Hardware rental only, see [how the answer is built](docs/self-host.md) |
@@ -271,7 +276,7 @@ look up prices for you:
 Every result includes `api_url`, the equivalent API call, so you can check or reuse it.
 
 `cheapest`, `compare_providers` and `estimate_cost` return a compact view by default: the winner in detail and one short
-line per other offer (`gpu_rentals` and `self_host_or_api` also default to a compact answer). Pass `detail: "full"` to get every field of every offer. In the compact view, an absent condition
+line per other offer (`gpu_rentals` and `self_host_or_api` also default to a compact answer; `model_rankings` leaves out each leaderboard's score distribution unless `detail: "full"`). Pass `detail: "full"` to get every field of every offer. In the compact view, an absent condition
 was not published by the provider (it never means "no"), and a flag that is not listed in `signals` is false.
 
 ### Setup
