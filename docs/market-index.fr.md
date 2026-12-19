@@ -1,7 +1,8 @@
 # Indice de marché InferIndex — méthode
 
-*Version 1.2, appliquée à partir de la publication du lundi 12/10/2026. La première publication (05/10/2026) a été
-calculée en version 1.1 et n'est pas recalculée.*
+*Version 1.4, appliquée à partir de la publication du lundi 30/11/2026. Les publications antérieures gardent la
+version avec laquelle elles ont été calculées (1.1 le 05/10/2026, 1.2 à partir du 12/10/2026, 1.3 à partir du
+26/10/2026) et ne sont pas recalculées.*
 [English version](market-index.md)
 
 L'indice de marché InferIndex suit, semaine après semaine, le prix d'un million de tokens de LLM pour chaque
@@ -29,7 +30,8 @@ et vérifiée.
    - Seul le niveau de service standard est retenu.
    - Quand un lab publie des prix pour plusieurs régions, on prend la moins chère.
 
-Les deux séries démarrent le 14/09/2026, avec les mêmes familles et le même minimum de 3 modèles par famille. Elles répondent à deux
+Les deux séries démarrent le 14/09/2026, avec les mêmes familles et le même minimum de 3 modèles par famille. **À partir de
+la version 1.4**, une famille de la série officielle demande aussi au moins 2 labs distincts pour avoir une valeur. Elles répondent à deux
 questions différentes, « que fait payer le marché ? » et « quels prix affichent les labs ? », et ne sont jamais
 combinées.
 
@@ -47,7 +49,10 @@ On part des offres **en vigueur à l'instant du calcul** (même règle que `/his
   source, avec un minimum de six heures) ;
 - **À partir de la version 1.2**, les offres dont nous n'avons pas encore confirmé le changement de prix à cet instant ;
 - les offres signalées comme revendues sous le prix de liste du lab (`below_official_list`) ;
-- les niveaux de service non standard (flex, batch, priority) ;
+- les niveaux de service non standard (flex, batch, spot, priority) ;
+- **À partir de la version 1.3**, les modèles dont le retrait par leur propre lab est effectif à cet instant, avec
+  toutes leurs offres, revendeurs compris (dans les deux séries) ;
+- **À partir de la version 1.4**, les offres en quantization 4 bits (`fp4`, `int4`) ;
 - les identifiants de modèle que le lab a redirigés vers un autre modèle ;
 - les revendeurs non officiels d'accès aux modèles fermés, qu'InferIndex ne référence jamais ;
 - les modèles récemment ajoutés, encore en cours de vérification au moment du calcul ;
@@ -81,6 +86,9 @@ Chaque modèle est placé dans une famille par une règle écrite, appliquée da
      gamme compacte du labo, ou quand le labo lui-même le présente comme léger ou le compare à des modèles compacts —
      jamais d'après son prix. Voir [Modèles fermés compacts](#modèles-fermés-compacts) ;
    - **Fermés frontier** (`frontier_closed`) : tous les autres modèles fermés.
+
+   **Frontier top 15** (`frontier_top`, à partir de la version 1.4) est un sous-indice des modèles `frontier_closed` :
+   les 15 premiers du classement tendance à l'instant mesuré. La série `frontier_closed` elle-même ne change pas.
 4. **Modèles à poids ouverts**, selon le nombre total de paramètres affiché sur la page Hugging Face du modèle (relevé,
    daté et sourcé par nous) :
    - **Grands** (`open_large`) : 200 milliards de paramètres ou plus ;
@@ -149,6 +157,8 @@ l'entrée en vigueur de la 1.2).
 | 1.0 | 18/09/2026 | Première version |
 | 1.1 | 22/09/2026 | Définition écrite de « compact » pour les modèles fermés (mot de gamme du labo ou positionnement écrit du labo lui-même, jamais le prix) ; trois modèles passent en compacts : GLM-5.3 FlashX, Perplexity Sonar, Inception Mercury 2.5. Dans la série officielle, un prix de liste qui ne peut plus être relu compte 14 jours au plus. Appliquée dès la première publication |
 | 1.2 | 05/10/2026 (adoptée) ; s'applique à partir de la publication du 12/10/2026 | Une remise déclarée par un fournisseur, sans date de fin annoncée depuis 14 jours ou plus, compte comme un prix normal dans la série de marché : un prix qui dure sans fin annoncée n'est plus une promotion. Mesuré sur la publication du 05/10/2026, qui n'est pas recalculée : aucune médiane de famille ne change, et cinq prix de référence baissent, tous dans `open_large`. À partir de la même publication, une offre dont nous n'avons pas encore confirmé le changement de prix à l'instant mesuré n'est pas comptée. Aucune valeur publiée n'est modifiée. Seconde règle ajoutée le 10/10/2026, avant sa première application. |
+| 1.3 | 24/10/2026 (adoptée) ; s'applique à partir de la publication du 26/10/2026 | Un modèle dont le retrait par son propre lab est effectif à l'instant mesuré sort entièrement des deux séries, avec toutes ses offres (Azure, revendeurs). La fin d'offre d'un vendeur ne retire que ses propres offres, dans toutes les versions. Les semaines antérieures ne sont pas recalculées |
+| 1.4 | 29/11/2026 (adoptée) ; s'applique à partir de la publication du 30/11/2026 | (a) Série de marché : les offres en quantization 4 bits (`fp4`, `int4`) sont exclues. (b) Série officielle : une famille demande au moins 2 labs distincts pour avoir une valeur. (c) Nouveau sous-indice `frontier_top` : les 15 premiers modèles `frontier_closed` du classement tendance à l'instant mesuré ; la série `frontier_closed` ne change pas. Les semaines antérieures ne sont pas recalculées |
 
 ## Accès
 

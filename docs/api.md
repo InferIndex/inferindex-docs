@@ -2,20 +2,26 @@
 
 All routes are `GET`, work without authentication, and are served from `https://api.inferindex.dev`. Responses are JSON.
 Successful responses carry `Cache-Control: public, max-age=300` (5 minutes) unless noted otherwise; do not
-poll faster than that, it won't return fresher data. See the [README](../README.md) for rate limits, cache
+poll faster than that, it won't return fresher data. `/cheapest` and `/resellers` answer at once with the last
+computed response, which can be up to 30 minutes old and is refreshed in the background: the `Age` header gives its
+age in seconds and `X-InferIndex-Computed-At` the time it was computed. Each offer's `checked_at` is the last time
+its price was read. See the [README](../README.md) for rate limits, cache
 behavior and a warning about price reliability before you go further.
 
-This page documents the public read routes only. It is generated from the backend's route table and checked
-against the production API on 2026-09-15; the sections on `/gpus`, `/gpu-rentals` and `/self-host` against it on 2026-10-06.
+This page documents the public read routes only. It was checked against the production API on 2026-12-19.
 
 ## Authentication and rate limits
 
-No key is needed. Requests without a key are limited to **60 requests per minute per IP** on `/cheapest`,
-`/history`, `/resellers`, `/self-host`, `/gpus` and `/gpu-rentals` (requests answered from cache don't count). Over the limit, the API returns **429**.
-Other routes have no limit today, which may change. The MCP server's limits are in the
+No key is needed. Requests without a key are limited to **20 requests per minute per IP** (counted per clock
+minute, UTC) on `/cheapest`, `/history`, `/resellers`, `/rankings`, `/models`, `/index`, `/trending`,
+`/provider-ranking`, `/self-host`, `/gpus` and `/gpu-rentals` (requests answered from cache don't count). Over the
+limit, the API returns **429** with the headers `RateLimit-Limit`, `RateLimit-Reset` and `Retry-After` (the seconds left
+until the next minute); the body is `{ "error": "Too many requests, retry in a minute" }`, plus a `hint` for a caller
+without a key that says where to get a free key. A 429 is never cached. The other routes (`/new-models`,
+`/retirements`) have no limit of their own today, which may change. The MCP server's limits are in the
 [README](../README.md#use-with-ai-assistants-mcp).
 
-You can optionally send an API key in the `x-api-key` header to get **300 requests per minute per key** on
+You can optionally send a free API key in the `x-api-key` header to get **300 requests per minute per key** on
 those routes:
 
 ```bash
@@ -23,8 +29,8 @@ curl -H "x-api-key: YOUR_KEY" "https://api.inferindex.dev/resellers?model=deepse
 ```
 
 An unknown or revoked key returns **401** — the request is not silently served as anonymous, so remove the
-header rather than sending an invalid key. Free API keys will be offered; self-service sign-up isn't available
-yet.
+header rather than sending an invalid key. A key is optional and free: sign in on [inferindex.dev](https://inferindex.dev/)
+to get one.
 
 ## Model identifiers
 
@@ -48,8 +54,8 @@ Use an explicit model id, as listed by `/models` (for example `deepseek/deepseek
   }
   ```
 
-- **Service-level suffixes** `:batch`, `:flex` and `:priority` are accepted: they return the base model with that
-  tier included, like `include_tiers=`. The recommended form is still `model=<id>&include_tiers=batch`.
+- **Service-level suffixes** `:batch`, `:flex`, `:spot` and `:priority` are accepted: they return the base model with
+  that tier included, like `include_tiers=`. The recommended form is still `model=<id>&include_tiers=batch`.
 - **Any other `:suffix`** returns **404**, with the base model in `suggestions`.
 
 ## Errors
@@ -66,7 +72,7 @@ Errors return JSON with an English `error` message, for example:
 | 401 | Unknown or revoked `x-api-key` | `Invalid or revoked API key` |
 | 404 | Model not found, no price for the model, alias or unsupported suffix, or unknown route | `No model found for '…'`, `No price recorded for … (model not tracked?)`, `'…' is not a model id: use '…'` (with `suggestions`), `Unknown route` |
 | 405 | Method other than `GET` | `Method not allowed` |
-| 429 | Rate limit exceeded | `Too many requests, retry in a minute` |
+| 429 | Rate limit exceeded, see [Authentication and rate limits](#authentication-and-rate-limits) | `Too many requests, retry in a minute` |
 | 503 | Service not ready yet | `Model catalog not collected yet, retry in a few minutes` |
 
 Rely on the HTTP status and on field names; message wording may still be refined.
@@ -74,8 +80,9 @@ Rely on the HTTP status and on field names; message wording may still be refined
 ## `GET /`
 
 Returns the API name, `version` (currently `"0.6.0"`), a short English description of each public endpoint,
-`filters`: the accepted parameters of `/cheapest`, `/resellers` and `/history`, and `signals`: a short official
-description of each offer signal (`backend_unknown`, `aggregated_price`, `points_based`, `below_official_list`, `below_market`).
+`filters`: the accepted parameters of `/cheapest`, `/resellers`, `/history`, `/gpu-rentals` and `/self-host`, `signals`: a short official
+description of each offer signal (see [Signals](#signals)), `freshness`, `rate_limits`, and the meaning of the main
+fields (`model_fields`, `offer_fields`, `gpu_fields`, `self_host_fields`).
 
 ## Offer fields
 
@@ -87,7 +94,7 @@ description of each offer signal (`backend_unknown`, `aggregated_price`, `points
 | `currency` | Always `"USD"` for the fields above |
 | `original_currency`, `original_input_per_1M`, `original_output_per_1M`, `original_cache_read_per_1M` | Price as published by the source, in its own currency (e.g. `EUR`, `CHF`, `CNY`), converted to USD at the day's ECB rate. An offer whose currency has no known rate is left out |
 | `variant` | Service variant published by the source (e.g. `flex`, `fast`, a region), `null` for the default offer |
-| `tier` | `standard`, `flex`, `batch` or `priority`, derived from `variant`. `flex` and `batch` (lower priority, variable latency, lower price) are hidden by default: add `include_tiers=flex`, `include_tiers=flex,batch` or `include_tiers=all`. `hidden_tiers` counts what was hidden |
+| `tier` | `standard`, `flex`, `batch`, `spot` or `priority`, derived from `variant`. The non-standard tiers `flex`, `batch` (lower priority, variable latency, lower price) and `spot` (interruptible capacity the provider can reclaim) are hidden by default: add `include_tiers=spot`, `include_tiers=flex,batch,spot` or `include_tiers=all`. `hidden_tiers` counts what was hidden |
 | `tiered` | `true` when the price depends on request size (pricing brackets); the price shown is the **first bracket**, so large requests may cost more. The cost estimate picks the right bracket, see [Cost estimate](#cost-estimate) |
 | `quantization` | `fp4`, `int4`, `int8`, `fp8`, `fp16`, `bf16` or `unknown` |
 | `quantization_source` | Where that precision comes from: `declared` (published by the source, either in a dedicated field or in the offer's identifier such as `qwen3-max-fp8` — either way we only read it), `inferred` (worked out by InferIndex, never presented as declared), `not_applicable` (closed-weight model, where compute precision isn't a characteristic of the offer — not missing data), `unknown` (neither published nor derivable). With `strict=true`, `inferred` offers are dropped (reason code `quantization_inferred_strict`); `not_applicable` and `unknown` are not dropped on this ground. An offer with an inferred precision is also flagged in its `unverified` array and counted in `filters_unknown.quantization` |
@@ -110,7 +117,10 @@ description of each offer signal (`backend_unknown`, `aggregated_price`, `points
 | `aggregated_price` | `true` when a gateway publishes a single price for several backends it doesn't name (e.g. "cheapest available" or a default backend). The offer is still listed, but is never picked as the cheapest in `/cheapest` (reason code `aggregated_price`). Always `false` as of 2026-09-18 |
 | `backend_unknown` | `true` when a router publishes a price under its own name without saying which provider serves the model. A signal only: the offer is compared normally |
 | `points_based` | `true` when the source publishes its price in points or credits, converted to USD: what you actually pay depends on how you buy those points. The offer is still listed in `/resellers`, but is never picked as the cheapest (reason code `points_based`) |
-| `below_market` | Present only when the input and output prices are both more than 15 times below the median of the model's other providers (at least 3), and the price is not verified yet (verified: read at the same value by two independent reads of ours). An offer with a declared discount is judged on its price before the discount. The offer stays listed, never selected as the cheapest. An object `{ ratio, median_input_per_1M, median_output_per_1M, providers }`, where `ratio` is how many times below the median on the side that is less far below (input or output), to one decimal; absent otherwise. As of 2026-10-10, no offer carries it |
+| `below_market` | Present only when the input and output prices are both more than 15 times below the median of the model's other providers (at least 3), and the price is not verified yet (verified: read at the same value by two independent reads of ours). An offer with a declared discount is judged on its price before the discount. The offer stays listed, never selected as the cheapest. An object `{ ratio, median_input_per_1M, median_output_per_1M, providers }`, where `ratio` is how many times below the median on the side that is less far below (input or output), to one decimal; absent otherwise |
+| `reduced_context` | Present only when the offer's published context window is about half or less of the median window of the model's offers (at most 0.55 times that median, so that 128,000 and 131,072 tokens count the same). The median counts the offers that can be selected as cheapest, standard tier, with a published window, each offer once, and needs at least 3 of them. A signal only: it never changes which offer is selected. An object `{ context_length, median_context_length, offers }`; absent otherwise |
+| `verified`, `not_verified` | `verified` says whether the provider and the price of the offer were found on a public page in the last 72 hours. `not_verified` is given only when `verified` is `false`: `{ reason, last_proof_at }`, the first reason that applies, among `retired`, `retired_unserved`, `serverless_page`, `no_public_page`, `provider_price_not_shown`, `below_lab_price_unproven` and `not_found`; `last_proof_at` is when they were last found, or `null`. Such an offer stays listed and is never selected as the cheapest. In `detail=compact`, `not_verified` is the reason alone |
+| `deactivated_by_seller`, `provider_deprecated`, `price_differs_from_page` | `true` when, respectively: the seller's own page or catalog shows the offer as deactivated or unavailable, or the end date the seller published for it has passed; the provider's own public retirement schedule lists the model version as deprecated, which is a decision of ours and not a statement that the service stopped; the price we publish differs from the price on the seller's page. The offer stays listed and is never selected as the cheapest |
 
 `inferred` stays rare in responses by design: when the same provider is seen through several sources and one of
 them publishes the precision, the published value wins.
@@ -118,6 +128,19 @@ them publishes the precision, the published value wins.
 **Gateways.** When a gateway routes to several providers, each backend it names is a separate offer: `provider`
 is the provider that serves the model and `via` the gateway (for example `"provider": "DeepInfra", "via": "vercel"`).
 When the gateway doesn't name the backend, `provider` is the gateway itself and `backend_unknown` is `true`.
+
+### Signals
+
+`GET /` lists the official wording of each signal under `signals`. An offer with a signal stays listed; some signals
+keep it from being selected as the cheapest (the explanation then carries the matching [reason code](#explained-response)).
+Signals that never allow selection: `aggregated_price`, `points_based`, `deactivated_by_seller`, `provider_deprecated`,
+`not_verified`, `no_public_page`, `provider_price_not_shown`, `price_differs_from_page`, `below_market`,
+`below_lab_price_unproven` (a closed model priced below its lab's official price and apart from the other sellers,
+with no fresh proof of its own line in the last 72 hours), `uptime_zero` (the aggregator reports 0% availability over the last 30
+minutes) and `relay_proof` (the usual reader of the seller's prices is down: the price was read on the seller's public
+page by two independent reads, and it is never the cheapest until the usual reader reads it again; in `/history` it is
+marked `relay_proof` with `comparable: false` and never counts in the minimum, maximum or last price of a day or week).
+`backend_unknown` and `reduced_context` are signals only.
 
 ### Price context
 
@@ -132,7 +155,7 @@ When the gateway doesn't name the backend, `provider` is the gateway itself and 
 | `price_drop_observed` | Drop seen in the price history, with no announced promotion, or a discount declared by a provider with no announced end date for 14 days or more. Never shown as a promotion | `discount`, `reference: "previous_price"` |
 | `unstable_price` | The price changed at least 8 times in the last 7 days. The offer stays listed at its place, but is not selected as the cheapest offer by the API: the next offer is, if there is one | `changes`, `window_days`, `input_per_1M` and `output_per_1M` (each with `min` and `max`, the observed range) |
 | `below_lab_list` | Sold below the lab's official list price, with no declared discount | `discount`, `reference: "lab_list"` |
-| `service_tier` | Non-standard service level | `tier` (`flex`, `batch` or `priority`) |
+| `service_tier` | Non-standard service level | `tier` (`flex`, `batch`, `spot` or `priority`) |
 | `cached_input` | Price of cached input tokens, kept apart from `input_per_1M` | `cache_read_per_1M` |
 
 `discount` is the drop in blended price, from 0 to 1 (4 decimals), measured against its `reference`: the peak rate
@@ -159,7 +182,9 @@ where that price comes from and `also_via` lists the other sources selling the s
 `uptime_30m`, `supports_tools`, `supports_json` and `supports_vision` are filled in from those other sources when the winning one doesn't publish
 them. For one line per source, without deduplication, use `/resellers`.
 
-The `model` object of `/cheapest` and `/resellers` carries `retirement`: the announced end of the model, `{ date, source_url, read_at, replaced_by? }`, in the same shape as the offer field `retirement`. It is given when the model's own lab announces it, or when every seller currently listing the model has announced a date (then the latest of them); one seller dropping a model that others keep selling is said on its offers only. `null` otherwise.
+The `model` object of `/cheapest` and `/resellers` carries `retirement`: the announced end of the model, `{ date, source_url, read_at, replaced_by? }`, in the same shape as the offer field `retirement`. It is given when the model's own lab announces it, or when every seller currently listing the model has announced a date (then the latest of them); one seller dropping a model that others keep selling is said on its offers only. `effective: true` is added once the date has passed while the official page still carries it: the model is retired by its lab, and the offers whose provider is that lab are listed but no longer selected; other providers keep theirs until their own announced date. `date_kind: "earliest"` is added when the lab's page marks the model as already shut down without a firm date: `effective` is then `true` and `date` is only the earliest date that page gives. `null` otherwise.
+
+The `model` object also carries `new_listing`: for a new model, `listed_at` and `verifying_until` (its prices are being verified for 48 hours without an open anomaly; it is given as soon as at least 2 independent sources list the model); `null` otherwise.
 
 | Parameter | Required | Meaning |
 |---|---|---|
@@ -175,7 +200,7 @@ The `model` object of `/cheapest` and `/resellers` carries `retirement`: the ann
 | `no_waitlist` | no | `true` to keep only offers from providers whose signup is open to everyone, see [Access conditions](#access-conditions) |
 | `strict` | no | `true` to also drop offers whose source doesn't publish the data a filter needs (see below) |
 | `quantization` | no | Comma-separated accepted quantizations, e.g. `fp8,bf16` |
-| `include_tiers` | no | Comma-separated degraded tiers to include (`flex`, `batch`), or `all`. Hidden by default — see README |
+| `include_tiers` | no | Comma-separated non-standard tiers to include (`flex`, `batch`, `spot`), or `all`. Hidden by default — see README. Any other value returns **400** |
 | `include_stale` | no | `true` to include stale offers (see `stale` in Offer fields), hidden by default |
 | `prompt_tokens` | no | Tokens sent per request (integer, 0–10,000,000). Enables the cost estimate, see below |
 | `output_tokens` | no | Tokens generated per request (integer, 0–10,000,000) |
@@ -354,7 +379,12 @@ more than `considered − eligible`.
 | `aggregated_price` | Single price for unnamed backends, see [Offer fields](#offer-fields) |
 | `promo_expired` | The promotion's published end date has passed |
 | `points_based` | Price converted from points or credits, see [Offer fields](#offer-fields) |
-| `tier_hidden` | `flex` or `batch` tier, hidden by default |
+| `tier_hidden` | `flex`, `batch` or `spot` tier, hidden by default |
+| `deactivated_by_seller` / `provider_deprecated` | The seller shows the offer as deactivated, or its announced end has passed / the provider's public schedule lists the version as deprecated. Listed, never selected |
+| `not_verified` / `no_public_page` / `provider_price_not_shown` | The provider and price were not found on a public page in the last 72 hours / no public page shows the price (`offer_url` is `null`) / the linked page does not show this provider with this price. Listed, never selected |
+| `below_lab_price_unproven` / `price_differs_from_page` | See [Signals](#signals). Listed, never selected |
+| `redirect_below_list` | Retired model id served by another model, priced below that model's list price: the old price is not payable. Never selected |
+| `uptime_zero` | The aggregator reports 0% availability over the last 30 minutes. Listed, never selected, whatever the filters |
 | `duplicate` | Same offer kept through another source (cheaper, or direct at equal price) |
 | `no_fx_rate` | (count only) no exchange rate for the source's currency |
 | `quantization_mismatch` | Quantization not in `quantization` |
@@ -607,7 +637,7 @@ Price history for a tracked model, paginated by cursor. Two ways to ask:
 | `from`, `to` | no | Period instead of `days`: `YYYY-MM-DD` or ISO 8601 date-time. A date alone for `to` means the end of that day (UTC); `to` defaults to now. Same maximum length as `days` — a longer period is shortened from `from`, with `days_capped` |
 | `at` | no | `YYYY-MM-DD` or ISO 8601 date-time: prices in force at that moment (a date alone means the end of that day, UTC; a future moment means now) |
 | `granularity` | no | `raw` (default): one row per price change. `day` / `week`: one point per period and per offer. Not used with `at` |
-| `series` | no | `cheapest`: the cheapest offer of each day instead of the full history, see [Cheapest offer of each day](#cheapest-offer-of-each-day). Only with `days` or `from`/`to` |
+| `series` | no | `cheapest`: the cheapest offer of each day (or week, with `granularity=week`) instead of the full history, see [Cheapest offer of each day](#cheapest-offer-of-each-day). Only with `days` or `from`/`to` |
 | `provider` | no | Filter to one provider name (case-insensitive) |
 | `limit` | no | Page size, default 1000 |
 | `cursor` | no | Opaque cursor from a previous response's `next_cursor` |
@@ -707,8 +737,9 @@ still valid at that moment (`price_since` / `price_until`; `price_until` is `nul
 ### Cheapest offer of each day
 
 With `series=cheapest`, `/history` returns one point per day at 00:00 UTC: the offer `/cheapest` would have
-selected at that instant with its default filters. Use `days` or `from`/`to` (not `at`); the period is limited to
-**90 days** — a longer request is shortened and flagged with `days_capped: true` and `requested_days`.
+selected at that instant with its default filters. Use `days` or `from`/`to` (not `at`). With `granularity=day`
+(the default), the period is limited to **400 days**; with `granularity=week`, one point per week on Mondays, to
+**1,500 days**. A longer request is shortened and flagged with `days_capped: true` and `requested_days`.
 
 ```bash
 curl "https://api.inferindex.dev/history?model=deepseek/deepseek-v3.2&series=cheapest&days=3"
@@ -849,14 +880,20 @@ Response shape (values in `<…>` are placeholders, not published data):
 }
 ```
 
-- `families` lists `frontier_closed`, `compact_closed`, `code`, `open_large`, `open_medium` and `open_small`, in that
-  order. `value` is `null` when the family had fewer than 3 models that week; `models` and `model_ids` give the models
+- `families` lists `frontier_top`, `frontier_closed`, `compact_closed`, `code`, `open_large`, `open_medium` and
+  `open_small`, in that order. `frontier_top` (from method 1.4, publication of 2026-11-30) is the 15 highest-ranked
+  `frontier_closed` models in the trending ranking at the measured instant; `frontier_closed` itself is unchanged. `value` is `null` when the family had fewer than 3 models that week; `models` and `model_ids` give the models
   counted, so the value can be recomputed from their reference prices.
 - `compared_to` is the previous publication of the series (`null` for the first one). Each family also gives
   `change_on_same_models_pct`: the change in %, since the previous publication, of the median of the models counted
   in both publications, so a model entering or leaving a family does not move the figure. `same_models` is the number
   of those models (the change is `null` without a previous publication or with fewer than 3 same models), and
-  `models_entered` and `models_left` list the models that entered or left the family.
+  `models_entered` and `models_left` list the models that entered or left the family. From 2026-10-19, a model touched
+  by an identity correction during the week (an offer moved to another model, or an official redirect applied) is left
+  out of that change and listed in `excluded_from_change` with the reason, fixed at publication; the family value still
+  counts it.
+- `series=market` may carry `comment: { en, fr }`, the week's short commentary (from 2026-11-02), written from the
+  published data with every figure inserted by code; absent until published.
 - `method_version` is the methodology version used for that publication.
 - `available_dates` lists the published Mondays of the series (up to 52, most recent first).
 - `archives` lists the archived JSON files of the week and series served: the publication itself, and one more file for
@@ -886,7 +923,7 @@ An unknown `series` or a malformed `at` returns **400**.
 
 ## `GET /trending`
 
-A ranking of models currently getting attention, up to 10 models. It is recomputed about every 6 hours.
+A ranking of models currently getting attention, up to 10 models. It is refreshed every hour.
 
 ```bash
 curl "https://api.inferindex.dev/trending"
@@ -910,6 +947,65 @@ _Example response as of 2026-09-19 — the ranking changes._
 
 Returns **404** until a first ranking has been computed.
 
+## `GET /new-models`
+
+Models that entered our tracking in the last hours, newest first. A model dated more than 30 days ago by its source is never listed.
+
+| Parameter | Required | Meaning |
+|---|---|---|
+| `hours` | no | Whole number from 1 to 72, default 24. Anything else returns **400** (`hours must be a whole number from 1 to 72`) |
+
+```bash
+curl "https://api.inferindex.dev/new-models?hours=72"
+```
+
+_Example entry as of 2026-12-19 — the list changes._
+
+```json
+{ "id": "mistralai/mistral-5-flash", "name": "Mistral: Mistral 5 Flash", "lab": "mistralai", "major_lab": true, "sellers": 7,
+  "first_seen": "2026-12-17T16:40:55.663Z", "verifying_until": "2026-12-19T16:40:55.663Z", "notable": true }
+```
+
+The response is `{ hours, since, count, models }`. Each model has: `id` (usable as `model` in the other routes), `name`, `lab`, `major_lab`, `sellers` (distinct sellers whose price we read now), `first_seen`, `verifying_until` (its prices are verified until then) and `notable` (from a major lab, or already sold by 2 sellers or more).
+
+## `GET /retirements`
+
+Model retirements announced by each model's own lab, as `/cheapest` gives them in `model.retirement`. No parameters. A seller ending its own offers is not listed.
+
+```bash
+curl "https://api.inferindex.dev/retirements"
+```
+
+_Example entry as of 2026-12-19 — the list changes._
+
+```json
+{ "model": "anthropic/claude-opus-4", "lab": "anthropic", "date": "2026-06-15",
+  "source_url": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+  "read_at": "2026-12-18T08:48:24.179Z", "replaced_by": "anthropic/claude-opus-4.8", "effective": true }
+```
+
+The response is `{ count, retirements }`. Each entry has `model`, `lab`, `date`, `source_url`, `read_at`, `replaced_by`, `effective` (`true` once the date has passed while the lab's page still carries it) and `date_kind` (`"earliest"` when the lab's page marks the model as already shut down without a firm date).
+
+## `GET /provider-ranking`
+
+Providers ranked by how far below or above the market their prices are, refreshed every hour. No parameters. The same ranking is the MCP tool `provider_ranking`.
+
+```bash
+curl "https://api.inferindex.dev/provider-ranking"
+```
+
+_Example entry as of 2026-12-19 — the ranking changes._
+
+```json
+{ "provider": "Zhipu AI", "cheapest_count": 4, "score_pct": -22.3, "models_measured": 14, "rank": 3 }
+```
+
+The response is `{ computed_at, min_models, min_providers, providers }`. For each provider: `score_pct` (the median gap of its blended 3:1 price to the median price of the providers of each model it sells, negative when cheaper), `models_measured` (the models with at least `min_providers` comparable providers), `cheapest_count` (the models where it holds the offer `/cheapest` selects) and `rank` (given from `min_models` models measured, `null` otherwise).
+
+## `GET /privacy` and `GET /terms`
+
+The privacy policy and the terms of use, as HTML pages (cached for one hour).
+
 ## `GET /rankings`
 
 Where a model stands in the public leaderboards we cite. The rank and the score are the source's, never computed by us.
@@ -920,7 +1016,7 @@ curl "https://api.inferindex.dev/rankings?model=deepseek/deepseek-v3.2"
 
 | Parameter | Required | Meaning |
 |---|---|---|
-| `model` | yes | Exact model id, e.g. `deepseek/deepseek-v3.2`; there is no fuzzy matching. An unknown id returns **404** |
+| `model` | yes | Exact model id, e.g. `deepseek/deepseek-v3.2`; there is no fuzzy matching. An unknown id returns **404** with `suggestions`: up to five close model ids that this route knows |
 
 The response is `{ model, rankings, attribution }`. Each entry of `rankings` is one leaderboard:
 

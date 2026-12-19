@@ -6,7 +6,7 @@
 
 **MCP server**: https://mcp.inferindex.dev/mcp
 
-InferIndex finds the cheapest provider for a given LLM, across more than 60 tracked pricing sources — direct provider
+InferIndex finds the cheapest provider for a given LLM, across more than 70 tracked pricing sources — direct provider
 APIs and aggregators/routers — with price history and promotion detection.
 
 **Service status**: https://status.inferindex.dev (external uptime monitoring)
@@ -92,26 +92,30 @@ availability; it is not an uptime guarantee.
 ## Why
 
 Provider pricing pages disagree, change without notice, and rarely show what resellers actually charge for
-the same model. InferIndex collects prices from more than 60 sources, each read from its own listing on its own schedule (from hourly to daily
+the same model. InferIndex collects prices from more than 70 sources, each read from its own listing on its own schedule (from hourly to daily
 depending on the source), stores every change, and answers "who is cheapest for model X right now" from
 that history — client requests never trigger a live call to a provider.
 
 ## Data freshness and limits
 
 - **Cache**: successful responses carry `Cache-Control: public, max-age=300` (5 minutes) (except `/health/ready`, never cached). On the custom domain, responses are additionally held in Cloudflare's
-  edge cache for the same 5 minutes.
+  edge cache for the same 5 minutes. `/cheapest` and `/resellers` answer at once with the last computed response, up
+  to 30 minutes old, refreshed in the background: the `Age` header gives its age in seconds and
+  `X-InferIndex-Computed-At` the time it was computed.
 - **Collection frequency**: most sources are polled hourly; a few (exchange rates, model catalog) once a day.
-- **Rate limits**: 60 requests per minute per IP on `/cheapest`, `/history`, `/resellers`, `/self-host`, `/gpus` and `/gpu-rentals`, counting only
-  requests not answered from cache. An optional API key (`x-api-key` header) raises this to 300 requests per
-  minute per key; free keys will be offered, self-service sign-up isn't available yet. An invalid key returns
-  401. Over the limit, requests get `429`. The MCP server has its own limits, see
+- **Rate limits**: 20 requests per minute per IP on `/cheapest`, `/history`, `/resellers`, `/rankings`, `/models`, `/index`, `/trending`,
+  `/provider-ranking`, `/self-host`, `/gpus` and `/gpu-rentals`, counting only
+  requests not answered from cache. An optional free API key (`x-api-key` header) raises this to 300 requests per
+  minute per key; sign in on [inferindex.dev](https://inferindex.dev/) to get one. An invalid key returns
+  401. Over the limit, requests get `429`, with `RateLimit-Reset` and `Retry-After` giving the seconds left until the next minute. The MCP server has its own limits, see
   [Use with AI assistants](#use-with-ai-assistants-mcp).
 - **Cost estimate**: add `prompt_tokens`, `output_tokens`, `cached_ratio` and `requests_per_day` to `/cheapest`
   or `/resellers` to get an estimated cost per request and per month for each offer, and
   `sort=estimated_cost` to rank by it. See [docs/api.md](docs/api.md#cost-estimate).
-- **Hidden tiers by default**: degraded service tiers (`flex`, `batch` — lower priority, variable latency, in
-  exchange for a lower price) are excluded from `/cheapest` and `/resellers` unless you ask for them with
-  `include_tiers=flex,batch`. The number hidden is reported in `hidden_tiers`.
+- **Hidden tiers by default**: non-standard service tiers (`flex` and `batch` — lower priority, variable latency, in
+  exchange for a lower price; `spot` — interruptible capacity the provider can reclaim) are excluded from `/cheapest`
+  and `/resellers` unless you ask for them with `include_tiers=flex,batch,spot` (or `include_tiers=all`, or the
+  suffix `:flex`, `:batch` or `:spot` on the model). The number hidden is reported in `hidden_tiers`.
 
 ## Reliability of the prices — read this before trusting a number
 
@@ -141,7 +145,12 @@ not as a guarantee of what you will be billed:
 | `GET /gpus` | GPU types tracked for rental prices, with the lowest price of each tier — see [GPU rental prices](docs/api.md#gpu-rental-prices) |
 | `GET /gpu-rentals?gpu=h100-sxm-80gb` | Rental offers for one GPU, one block per tier — see [GPU rental prices](docs/api.md#gpu-rental-prices) |
 | `GET /self-host?model=qwen/qwen3-32b&tokens_per_day=50000000` | Is it cheaper to rent GPUs and run an open-weights model yourself, or to use the cheapest API offer? An estimate, hardware rental only — see [how the answer is built](docs/self-host.md) |
-| `GET /trending` | Up to 10 models currently getting attention, recomputed about every 6 hours |
+| `GET /trending` | Up to 10 models currently getting attention, refreshed every hour |
+| `GET /new-models?hours=24` | Models that entered our tracking in the last 1 to 72 hours, newest first — see [docs/api.md](docs/api.md#get-new-models) |
+| `GET /retirements` | Model retirements announced by each model's own lab — see [docs/api.md](docs/api.md#get-retirements) |
+| `GET /provider-ranking` | Providers ranked by how far below or above the market their prices are, refreshed every hour — see [docs/api.md](docs/api.md#get-provider-ranking) |
+| `GET /rankings?model=deepseek/deepseek-v3.2` | Rank of a model in the public leaderboards we cite, never computed by us — see [docs/api.md](docs/api.md#get-rankings) |
+| `GET /privacy`, `GET /terms` | Privacy policy and terms of use (HTML) |
 | `GET /index?series=market` | Weekly market index, published every Monday since 2026-10-05 — see the [methodology](docs/market-index.md) |
 | `GET /health/live` | Liveness only: the service is up, no database access |
 | `GET /health/ready` | Readiness: data freshness and scheduler health, see below |
@@ -149,7 +158,7 @@ not as a guarantee of what you will be billed:
 
 ### `/cheapest` filters
 
-- `sort=blended\|input\|output` — sort order (default `blended`)
+- `sort=blended\|input\|output\|estimated_cost` — sort order (default `blended`; `estimated_cost` when `prompt_tokens` or `output_tokens` is given)
 - `min_context=100000` — minimum context window
 - `quantization=fp8,bf16` — accepted quantizations
 - `min_uptime=95` — minimum 30-minute uptime (%), as observed by an aggregator (not measured by InferIndex)
@@ -159,7 +168,8 @@ not as a guarantee of what you will be billed:
 - `no_waitlist=true` — only providers whose signup is open to everyone
 - `strict=true` — also drop offers for which the filtered data is unknown (by default they're kept and flagged
   in `unverified`, counted in `filters_unknown`)
-- `include_tiers=flex,batch` — include degraded service tiers (excluded by default, see above)
+- `include_tiers=flex,batch,spot` — include non-standard service tiers, or `all` (excluded by default, see above)
+- `include_stale=true` — include offers not rechecked recently (hidden by default)
 - `explain=true` — list every excluded offer with its reason codes (an `explanation` summary is always included)
 
 Offers also carry `conditions` (data region, retention, training on prompts, and what it takes to open an
@@ -247,7 +257,7 @@ look up prices for you:
 Every result includes `api_url`, the equivalent API call, so you can check or reuse it.
 
 `cheapest`, `compare_providers` and `estimate_cost` return a compact view by default: the winner in detail and one short
-line per other offer. Pass `detail: "full"` to get every field of every offer. In the compact view, an absent condition
+line per other offer (`gpu_rentals` and `self_host_or_api` also default to a compact answer). Pass `detail: "full"` to get every field of every offer. In the compact view, an absent condition
 was not published by the provider (it never means "no"), and a flag that is not listed in `signals` is false.
 
 ### Setup

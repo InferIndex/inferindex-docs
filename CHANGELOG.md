@@ -16,6 +16,23 @@ Changes to the public data and documentation that API users should know about. D
 - `GET /gpus` and `GET /gpu-rentals` (and the MCP tools `list_gpus` and `gpu_rentals`): rental prices of GPUs by the hour, one block per tier, never compared across tiers.
 - The three routes share the per-IP rate limit of `/cheapest`, `/history` and `/resellers`.
 
+## Changes to existing routes
+
+### 2026-12-19 — `spot` is a non-standard tier, hidden by default
+
+- Offers on interruptible capacity (`spot`) are now a non-standard tier, like `flex` and `batch`: `tier` can be `spot`,
+  and such offers are hidden by default in `/cheapest` and `/resellers` (counted in `hidden_tiers`, reason code `tier_hidden`).
+- Add them with `include_tiers=spot`, `include_tiers=flex,batch,spot` or `include_tiers=all`. The model suffix `:spot` is
+  accepted, like `:flex`, `:batch` and `:priority`. The `include_tiers` parameter of the MCP tools `cheapest` and
+  `compare_providers` takes the same values.
+- Documentation brought in line with the live API: the per-IP limit without a key is 20 requests per minute (300 with a
+  free key) on `/cheapest`, `/history`, `/resellers`, `/rankings`, `/models`, `/index`, `/trending`, `/provider-ranking`,
+  `/self-host`, `/gpus` and `/gpu-rentals`; `/cheapest` and `/resellers` can answer with a response up to 30 minutes old
+  (`Age` and `X-InferIndex-Computed-At` headers); `/history?series=cheapest` goes back up to 400 days (1,500 with
+  `granularity=week`); `/trending` is refreshed every hour; `/new-models`, `/retirements` and `/provider-ranking` are
+  documented; new offer signals and exclusion reason codes are listed; the market index methodology covers versions 1.3
+  and 1.4 and the `frontier_top` family.
+
 ## Data corrections
 
 ### 2026-09-26 — qwen/qwen3.8-omni-flash, Alibaba Cloud list price (output)
