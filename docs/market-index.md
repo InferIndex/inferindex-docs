@@ -1,7 +1,7 @@
 # InferIndex market index — methodology
 
-*Version 1.2, applies from the publication of Monday 2026-10-12. The first publication (2026-10-05) was computed with
-version 1.1 and is not recomputed.*
+*Version 1.4, applies from the publication of Monday 2026-11-30. Earlier publications keep the version they were
+computed with (1.1 on 2026-10-05, 1.2 from 2026-10-12, 1.3 from 2026-10-26) and are not recomputed.*
 [Version française](market-index.fr.md)
 
 The InferIndex market index tracks what one million LLM tokens cost, week after week, for each family of models.
@@ -27,7 +27,8 @@ This page describes exactly how it is computed, so that every published value ca
    - Only the standard service level counts.
    - When a lab publishes prices for several regions, the cheapest region is used.
 
-Both series start on 2026-09-14 and use the same families and the same minimum of 3 models per family. They answer different
+Both series start on 2026-09-14 and use the same families and the same minimum of 3 models per family. **From
+version 1.4**, a family of the official series also needs at least 2 distinct labs to have a value. They answer different
 questions — "what does the market charge?" and "what do the labs list?" — and are never combined.
 
 ## Reference price of a model (market series)
@@ -43,7 +44,10 @@ We take the offers **in force at the moment of calculation** (the same rule as `
   interval, six hours at least);
 - **From version 1.2**, offers whose price change we have not yet confirmed at that moment;
 - offers flagged as resold below the lab's own list price (`below_official_list`);
-- non-standard service levels (flex, batch, priority);
+- non-standard service levels (flex, batch, spot, priority);
+- **From version 1.3**, models whose retirement by their own lab has taken effect at that moment, all their offers
+  included, resellers too (in both series);
+- **From version 1.4**, offers in 4-bit quantization (`fp4`, `int4`);
 - model ids that the lab has redirected to another model;
 - unofficial resellers of access to closed models, which InferIndex never lists;
 - newly added models still under review at the time of calculation;
@@ -77,6 +81,9 @@ Each model is placed in one family by a written rule, applied in this order:
      compact tier words, or when the lab itself presents it as lightweight or compares it with compact models — never
      based on its price. See [Compact closed models](#compact-closed-models);
    - **Frontier closed** (`frontier_closed`): all other closed models.
+
+   **Frontier top 15** (`frontier_top`, from version 1.4) is a sub-index of the `frontier_closed` models: the 15
+   highest-ranked in the trending ranking at the measured instant. The `frontier_closed` series itself is unchanged.
 4. **Open-weight models**, by the total parameter count shown on the model's Hugging Face page (recorded, dated
    and sourced by us):
    - **Large** (`open_large`): 200 billion parameters or more;
@@ -142,6 +149,8 @@ method (a week published with 1.1 stays on 1.1, even if corrected after 1.2 appl
 | 1.0 | 2026-09-18 | First version |
 | 1.1 | 2026-09-22 | Written definition of "compact" for closed models (lab tier name or the lab's own written positioning, never price); three models move to compact: GLM-5.3 FlashX, Perplexity Sonar, Inception Mercury 2.5. In the official series, a list price that can no longer be read counts for 14 days at most. Applies from the first publication |
 | 1.2 | 2026-10-05 (adopted); applies from the 2026-10-12 publication | A discount declared by a provider with no announced end date for 14 days or more counts as a normal price in the market series: a price that lasts with no announced end is no longer a promotion. Measured on the publication of 2026-10-05, which is not recomputed: no family median changes, and five reference prices go down, all in `open_large`. From the same publication, an offer whose price change we have not yet confirmed at the measured instant is not counted. No published value is changed. Second rule added 2026-10-10, before first application. |
+| 1.3 | 2026-10-24 (adopted); applies from the 2026-10-26 publication | A model whose retirement by its own lab has taken effect at the measured instant leaves both series entirely, all its offers included (Azure, resellers). A seller ending its own offers removes only those offers, in every version. Earlier weeks are not recomputed |
+| 1.4 | 2026-11-29 (adopted); applies from the 2026-11-30 publication | (a) Market series: offers in 4-bit quantization (`fp4`, `int4`) are excluded. (b) Official series: a family needs at least 2 distinct labs to have a value. (c) New sub-index `frontier_top`: the 15 highest-ranked `frontier_closed` models in the trending ranking at the measured instant; the `frontier_closed` series is unchanged. Earlier weeks are not recomputed |
 
 ## Access
 
