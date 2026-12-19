@@ -96,6 +96,20 @@ the same model. InferIndex collects prices from more than 70 sources, each read 
 depending on the source), stores every change, and answers "who is cheapest for model X right now" from
 that history — client requests never trigger a live call to a provider.
 
+## Estimate costs before choosing a model
+
+For 30,000 requests per month, compare three workloads using the same number of requests but different token volumes:
+
+| Workload | Input tokens per request | Output tokens per request |
+| --- | ---: | ---: |
+| [Chatbot replies](https://inferindex.dev/cheapest-llm-api) | 1,500 | 500 |
+| [Coding requests](https://inferindex.dev/ai-coding-api-prices) | 6,000 | 1,000 |
+| [Long-form drafts](https://inferindex.dev/text-generation-api-prices) | 500 | 2,000 |
+
+For a migration, start with [OpenAI alternatives](https://inferindex.dev/openai-api-alternatives)
+or [Claude alternatives](https://inferindex.dev/claude-api-alternatives). These shortlists use price and overall score.
+Test your own prompts and required features before switching.
+
 ## Data freshness and limits
 
 - **Cache**: successful responses carry `Cache-Control: public, max-age=300` (5 minutes) (except `/health/ready`, never cached). On the custom domain, responses are additionally held in Cloudflare's
