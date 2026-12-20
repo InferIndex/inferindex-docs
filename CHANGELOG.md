@@ -4,7 +4,7 @@ Changes to the public data and documentation that API users should know about. D
 
 ## New routes
 
-### 2026-12-XX — MCP: five more tools, registry listing 1.1.0
+### 2026-12-20 — MCP: five more tools, registry listing 1.1.0
 
 - The MCP server now exposes a tool for every public read route: `model_rankings` (`/rankings`), `market_index` (`/index`), `new_models` (`/new-models`), `model_retirements` (`/retirements`) and `trending_models` (`/trending`), on top of the nine existing ones. Fourteen read-only tools in all.
 - `model_rankings` answers in a compact form by default (without each leaderboard's score distribution); pass `detail: "full"` for it.
